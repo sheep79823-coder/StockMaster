@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html class="dark" lang="zh-Hant">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>StockMaster AI Dashboard</title>
+    
+    <link href="https://fonts.googleapis.com" rel="preconnect"/>
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+    
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script>
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#ecb613",
+                        "background-light": "#f0f2f5",
+                        "background-dark": "#0b0e14",
+                        "card-dark": "#151a23",
+                        "surface-dark": "#1e2430",
+                        "chart-dark": "#080a0e",
+                        "positive": "#4ade80",
+                        "negative": "#ef4444",
+                    },
+                    fontFamily: {
+                        "display": ["Manrope", "PingFang TC", "Microsoft JhengHei", "sans-serif"],
+                        "mono": ["ui-monospace", "SFMono-Regular", "Menlo", "Monaco", "Consolas", "Liberation Mono", "Courier New", "monospace"]
+                    },
+                    borderRadius: {
+                        "DEFAULT": "1rem",
+                        "lg": "1.5rem",
+                        "xl": "2rem",
+                        "2xl": "2.5rem",
+                        "full": "9999px"
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        body { min-height: max(884px, 100dvh); }
+        .chart-line-path { stroke-dasharray: 100; stroke-dashoffset: 0; }
+        
+        /* 按鈕漸層效果 */
+        .btn-rick { background: linear-gradient(135deg, #1d4ed8 0%, #0891b2 100%); }
+        .btn-chip { background: linear-gradient(135deg, #1e2430 0%, #2a3140 100%); }
+        .btn-cost { background: linear-gradient(135deg, #3b0764 0%, #4c1d95 100%); }
+        .btn-custom { background: linear-gradient(135deg, #0f766e 0%, #115e59 100%); }
+        
+        /* 卡片 hover 效果 */
+        .stock-card:hover {
+            border-color: rgba(236, 182, 19, 0.5);
+            box-shadow: 0 0 20px rgba(236, 182, 19, 0.05);
+        }
+        
+        /* 載入動畫 */
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+        .loading-shimmer {
+            background: linear-gradient(90deg, #151a23 25%, #1e2430 50%, #151a23 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+    </style>
+</head>
+
+<body class="bg-background-light dark:bg-background-dark font-display text-gray-900 dark:text-gray-100 antialiased selection:bg-primary/30">
+    <div class="relative flex h-full min-h-screen w-full flex-col overflow-hidden pb-24">
+        
+        <!-- Header -->
+        <header class="sticky top-0 z-50 flex items-center justify-center px-5 py-4 bg-background-light/90 dark:bg-background-dark/90 backdrop-blur-md border-b border-gray-200 dark:border-white/5 relative transition-colors duration-300">
+            <div class="absolute left-5 top-1/2 -translate-y-1/2"></div>
+            <h2 class="text-2xl font-extrabold tracking-tight dark:text-white text-gray-900">StockMaster <span class="text-primary">AI</span></h2>
+            <div class="absolute right-5 top-1/2 -translate-y-1/2 flex items-center gap-2 bg-black/5 dark:bg-white/5 px-3 py-1.5 rounded-full border border-black/5 dark:border-white/5">
+                <span class="relative flex h-2.5 w-2.5">
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
+                </span>
+                <span class="text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300">Live</span>
+            </div>
+        </header>
+
+        <!-- Strategy Buttons -->
+        <div class="w-full px-5 pt-6 pb-2">
+            <div class="grid grid-cols-2 gap-3 w-full">
+                <button onclick="fetchStrategy('rick')" class="group relative w-full overflow-hidden rounded-2xl p-[1px] shadow-lg shadow-blue-500/10 active:scale-95 transition-transform duration-200" id="btn-rick-strategy">
+                    <div class="absolute inset-0 bg-gradient-to-br from-blue-700 to-cyan-600"></div>
+                    <div class="relative flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-blue-700/90 to-cyan-600/90 backdrop-blur-sm">
+                        <span class="text-2xl">🚀</span>
+                        <span class="text-base font-bold text-white whitespace-nowrap">投信連買</span>
+                    </div>
+                </button>
+                <button onclick="fetchStrategy('chip')" class="group relative w-full overflow-hidden rounded-2xl p-[1px] active:scale-95 transition-transform duration-200 bg-white dark:bg-card-dark border border-gray-200 dark:border-white/5">
+                    <div class="relative flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-surface-dark hover:bg-[#2a3140] transition-all border border-white/5">
+                        <span class="text-2xl">💰</span>
+                        <span class="text-base font-bold text-white whitespace-nowrap">籌碼集中</span>
+                    </div>
+                </button>
+                <button onclick="fetchStrategy('cost')" class="group relative w-full overflow-hidden rounded-2xl p-[1px] active:scale-95 transition-transform duration-200 bg-white dark:bg-card-dark border border-gray-200 dark:border-white/5">
+                    <div class="relative flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#3b0764] hover:bg-[#4c1d95] transition-all border border-white/5">
+                        <span class="text-2xl">📉</span>
+                        <span class="text-base font-bold text-white whitespace-nowrap">投信成本</span>
+                    </div>
+                </button>
+                <button onclick="fetchStrategy('custom')" class="group relative w-full overflow-hidden rounded-2xl p-[1px] active:scale-95 transition-transform duration-200 bg-white dark:bg-card-dark border border-gray-200 dark:border-white/5">
+                    <div class="relative flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#0f766e] hover:bg-[#115e59] transition-all border border-white/5">
+                        <span class="text-2xl">🔧</span>
+                        <span class="text-base font-bold text-white whitespace-nowrap">自訂策略</span>
+                    </div>
+                </button>
+            </div>
+        </div>
+
+        <!-- Section Header -->
+        <div class="px-5 pt-4 pb-2 flex items-center justify-between">
+            <h3 class="text-lg font-bold text-gray-800 dark:text-gray-200">即時訊號</h3>
+            <button class="text-primary text-sm font-medium hover:text-primary/80 transition-colors" onclick="loadWatchlistPage()">查看關注</button>
+        </div>
+
+        <!-- Stock List -->
+        <div class="flex flex-col gap-2 px-4 pb-4 overflow-y-auto max-h-[500px] no-scrollbar" id="stock-list-container">
+            <div class="p-10 text-center text-gray-500 dark:text-gray-400">
+                <span class="text-4xl mb-2 block">👆</span>
+                請點擊上方策略按鈕開始掃描
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="fixed bottom-0 left-0 right-0 z-50 border-t border-gray-200 dark:border-white/5 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-lg pb-safe pt-2">
+        <div class="flex items-center justify-around px-2 pb-5 pt-2">
+            <a class="nav-link flex flex-1 flex-col items-center justify-end gap-1 text-primary" href="#" onclick="location.reload(); return false;">
+                <span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">dashboard</span>
+                <span class="text-[10px] font-bold">儀表板</span>
+            </a>
+            <a class="nav-link flex flex-1 flex-col items-center justify-end gap-1 text-gray-400 hover:text-gray-200 transition-colors" href="#watchlist" onclick="loadWatchlistPage(); return false;">
+                <span class="material-symbols-outlined text-[28px]">favorite</span>
+                <span class="text-[10px] font-medium">關注清單</span>
+            </a>
+            <a class="nav-link flex flex-1 flex-col items-center justify-end gap-1 text-gray-400 hover:text-gray-200 transition-colors" href="#">
+                <span class="material-symbols-outlined text-[28px]">notifications</span>
+                <span class="text-[10px] font-medium">警示通知</span>
+            </a>
+            <a class="nav-link flex flex-1 flex-col items-center justify-end gap-1 text-gray-400 hover:text-gray-200 transition-colors" href="#">
+                <span class="material-symbols-outlined text-[28px]">settings</span>
+                <span class="text-[10px] font-medium">系統設定</span>
+            </a>
+        </div>
+    </nav>
+
+    <!-- Analysis Modal -->
+    <div class="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm hidden" id="analysis-modal" style="display: none;">
+        <div class="relative w-[95%] max-w-[600px] h-[90vh] overflow-hidden rounded-2xl bg-background-dark border border-white/10 shadow-2xl flex flex-col">
+            
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between border-b border-white/5 bg-card-dark p-4 shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-dark border border-white/5 text-primary">
+                        <span class="material-symbols-outlined">candlestick_chart</span>
+                    </div>
+                    <div>
+                        <div class="flex items-baseline gap-2">
+                            <h3 class="text-lg font-bold text-white leading-tight" id="modal-stock-name">載入中...</h3>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button id="modal-heart-btn" class="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-gray-400 hover:text-red-500 transition-colors">
+                        <span class="material-symbols-outlined text-xl">favorite</span>
+                    </button>
+                    <button class="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white transition-colors" id="modal-close-btn">
+                        <span class="material-symbols-outlined text-xl">close</span>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Modal Content -->
+            <div class="flex-1 overflow-y-auto no-scrollbar bg-background-dark pb-10">
+                
+                <!-- Price Display -->
+                <div class="flex items-end gap-3 px-5 py-4">
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-4xl font-bold text-white font-mono tracking-tight" id="modal-price">---</span>
+                        <span class="text-xs text-gray-400 font-bold">TWD</span>
+                    </div>
+                    <div id="modal-change" class="flex items-center gap-1 rounded-full px-2 py-0.5 text-sm font-bold"></div>
+                </div>
+
+                <!-- K-Line Chart -->
+                <div class="px-4 mb-6">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-sm font-bold text-white flex items-center gap-2">
+                            <span class="w-1 h-4 bg-primary rounded-full"></span>
+                            K線走勢 (120日)
+                        </h4>
+                    </div>
+                    <div class="h-[300px] w-full bg-chart-dark rounded-xl border border-white/5 overflow-hidden" id="kline-chart-container"></div>
+                </div>
+
+                <!-- Stats Grid -->
+                <div class="grid grid-cols-3 gap-3 px-4 mb-6">
+                    <div class="flex flex-col items-center justify-center rounded-xl bg-card-dark border border-white/5 p-3">
+                        <span class="text-xs font-medium text-gray-400 mb-1">資料天數</span>
+                        <span class="text-lg font-bold text-white" id="stat-days">--</span>
+                    </div>
+                    <div class="flex flex-col items-center justify-center rounded-xl bg-card-dark border border-white/5 p-3">
+                        <span class="text-xs font-medium text-gray-400 mb-1">集保比例</span>
+                        <span class="text-lg font-bold text-primary" id="stat-concentration">--</span>
+                    </div>
+                    <div class="flex flex-col items-center justify-center rounded-xl bg-card-dark border border-white/5 p-3">
+                        <span class="text-xs font-medium text-gray-400 mb-1">營收月數</span>
+                        <span class="text-lg font-bold text-white" id="stat-revenue">--</span>
+                    </div>
+                </div>
+
+                <!-- Chips Chart -->
+                <div class="px-4 mb-6">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-sm font-bold text-white flex items-center gap-2">
+                            <span class="w-1 h-4 bg-primary rounded-full"></span>
+                            三大法人買賣超
+                        </h4>
+                    </div>
+                    <div class="h-[200px] w-full bg-chart-dark rounded-xl border border-white/5 p-2" id="chips-chart-container"></div>
+                </div>
+
+                <!-- 外資買賣 -->
+                <div class="px-4 mb-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-xs font-bold text-white/80 flex items-center gap-2">
+                            <span class="w-1 h-3 bg-blue-500 rounded-full"></span>
+                            外資買賣 (張)
+                        </h4>
+                    </div>
+                    <div class="h-[100px] w-full bg-chart-dark rounded-xl border border-white/5 p-2" id="foreign-chart-container"></div>
+                </div>
+
+                <!-- 投信買賣 -->
+                <div class="px-4 mb-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-xs font-bold text-white/80 flex items-center gap-2">
+                            <span class="w-1 h-3 bg-purple-500 rounded-full"></span>
+                            投信買賣 (張)
+                        </h4>
+                    </div>
+                    <div class="h-[100px] w-full bg-chart-dark rounded-xl border border-white/5 p-2" id="it-chart-container"></div>
+                </div>
+
+                <!-- 融資買賣 -->
+                <div class="px-4 mb-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-xs font-bold text-white/80 flex items-center gap-2">
+                            <span class="w-1 h-3 bg-orange-500 rounded-full"></span>
+                            融資買賣 (張)
+                        </h4>
+                    </div>
+                    <div class="h-[100px] w-full bg-chart-dark rounded-xl border border-white/5 p-2" id="margin-trade-chart-container"></div>
+                </div>
+
+                <!-- 融券買賣 -->
+                <div class="px-4 mb-6">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-xs font-bold text-white/80 flex items-center gap-2">
+                            <span class="w-1 h-3 bg-cyan-500 rounded-full"></span>
+                            融券買賣 (張)
+                        </h4>
+                    </div>
+                    <div class="h-[100px] w-full bg-chart-dark rounded-xl border border-white/5 p-2" id="short-sell-chart-container"></div>
+                </div>
+
+                <!-- Margin Chart -->
+                <div class="px-4 mb-6">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-sm font-bold text-white flex items-center gap-2">
+                            <span class="w-1 h-4 bg-primary rounded-full"></span>
+                            融資融券餘額
+                        </h4>
+                    </div>
+                    <div class="h-[200px] w-full bg-chart-dark rounded-xl border border-white/5 p-2" id="margin-chart-container"></div>
+                </div>
+
+                <!-- Revenue Chart -->
+                <div class="px-4 mb-8">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="text-sm font-bold text-white flex items-center gap-2">
+                            <span class="w-1 h-4 bg-primary rounded-full"></span>
+                            月營收 & 年增率 (5年)
+                        </h4>
+                    </div>
+                    <div class="h-[200px] w-full bg-chart-dark rounded-xl border border-white/5 p-2" id="revenue-chart-container"></div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 全域變數
+        let currentStockId = null;
+        let charts = {};
+
+        // 1. 策略掃描
+        async function fetchStrategy(strategyName) {
+            const container = document.getElementById('stock-list-container');
+            container.innerHTML = `
+                <div class="flex flex-col gap-2">
+                    ${[1,2,3,4,5].map(() => `
+                        <div class="rounded-xl bg-card-dark p-3 border border-white/5">
+                            <div class="flex items-center gap-3">
+                                <div class="h-9 w-9 rounded-full loading-shimmer"></div>
+                                <div class="flex-1">
+                                    <div class="h-4 w-24 rounded loading-shimmer mb-2"></div>
+                                    <div class="h-3 w-16 rounded loading-shimmer"></div>
+                                </div>
+                                <div class="h-6 w-16 rounded loading-shimmer"></div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+
+            try {
+                const response = await fetch(`/api/scan/${strategyName}?limit=15`);
+                const stocks = await response.json();
+
+                if (!stocks || stocks.length === 0) {
+                    container.innerHTML = '<div class="text-center text-gray-400 p-10">暫無符合條件的股票</div>';
+                    return;
+                }
+
+                container.innerHTML = '';
+                stocks.forEach(stock => {
+                    const isPositive = stock.change_pct >= 0;
+                    const card = `
+                        <div class="stock-card group relative flex items-center justify-between rounded-xl bg-white dark:bg-card-dark p-3 shadow-sm border border-gray-100 dark:border-white/5 transition-all duration-300 cursor-pointer" 
+                             onclick="showAnalysis('${stock.stock_id}')">
+                            <div class="flex items-center gap-3">
+                                <div class="h-9 w-9 rounded-full bg-gray-100 dark:bg-surface-dark flex items-center justify-center overflow-hidden shrink-0">
+                                    <span class="material-symbols-outlined text-gray-500 dark:text-gray-400">show_chart</span>
+                                </div>
+                                <div class="flex flex-col flex-grow">
+                                    <div class="flex items-center gap-1">
+                                        <span class="text-xl font-extrabold text-gray-900 dark:text-white leading-none">${stock.stock_id}</span>
+                                        <span class="text-lg font-bold text-gray-500 dark:text-gray-400">${stock.name || ''}</span>
+                                        ${stock.isSaved ? '<span class="material-symbols-outlined text-xs text-primary bg-primary/20 rounded-full w-4 h-4 flex items-center justify-center ml-1" style="font-variation-settings: \'FILL\' 1;">favorite</span>' : ''}
+                                    </div>
+                                    <span class="text-xs font-medium text-gray-400 dark:text-gray-500 mt-0.5">${stock.reason || ''}</span>
+                                </div>
+                            </div>
+                            <div class="flex flex-col items-end shrink-0 ml-4">
+                                <span class="text-base font-bold tracking-tight text-gray-900 dark:text-white">$${stock.price || '--'}</span>
+                                <div class="flex items-center gap-1 rounded-full ${isPositive ? 'bg-positive/10 text-positive' : 'bg-negative/10 text-negative'} px-2 py-0.5 mt-0.5">
+                                    <span class="material-symbols-outlined text-sm font-bold">${isPositive ? 'trending_up' : 'trending_down'}</span>
+                                    <span class="text-sm font-bold">${isPositive ? '+' : ''}${stock.change_pct || 0}%</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    container.innerHTML += card;
+                });
+
+            } catch (error) {
+                console.error('API Error:', error);
+                container.innerHTML = '<div class="text-negative text-center p-5">連線失敗，請確認後端服務已啟動</div>';
+            }
+        }
+
+        // 2. 顯示分析 Modal
+        async function showAnalysis(stockId) {
+            currentStockId = stockId;
+            document.getElementById('analysis-modal').style.display = 'flex';
+            document.getElementById('modal-stock-name').innerText = `${stockId} 載入中...`;
+            document.getElementById('modal-price').innerText = '---';
+            document.getElementById('modal-change').innerHTML = '';
+
+            try {
+                const response = await fetch(`/api/stock/${stockId}/full_analysis`);
+                const data = await response.json();
+
+                // 更新標題
+                document.getElementById('modal-stock-name').innerText = `${stockId} ${data.info?.name || ''}`;
+
+                // 更新價格
+                const latestPrice = data.stats?.latest_price || 0;
+                document.getElementById('modal-price').innerText = latestPrice.toLocaleString();
+
+                // 更新統計
+                document.getElementById('stat-days').innerText = data.stats?.data_days || '--';
+                document.getElementById('stat-concentration').innerText = data.stats?.concentration || '--';
+                document.getElementById('stat-revenue').innerText = data.stats?.revenue_months || '--';
+
+                // 繪製 K 線圖
+                if (data.kline && data.kline.values && data.kline.values.length > 0) {
+                    initChart('kline-chart-container', {
+                        tooltip: {
+                            trigger: 'axis',
+                            axisPointer: { type: 'cross' }
+                        },
+                        xAxis: {
+                            data: data.kline.dates,
+                            axisLine: { lineStyle: { color: '#333' } },
+                            axisLabel: { color: '#888', fontSize: 10 }
+                        },
+                        yAxis: {
+                            scale: true,
+                            splitLine: { lineStyle: { color: '#222' } },
+                            axisLine: { lineStyle: { color: '#333' } },
+                            axisLabel: { color: '#888' }
+                        },
+                        dataZoom: [{ type: 'inside', start: 50, end: 100 }],
+                        series: [{
+                            type: 'candlestick',
+                            data: data.kline.values,
+                            itemStyle: {
+                                color: '#ef4444',
+                                color0: '#22c55e',
+                                borderColor: '#ef4444',
+                                borderColor0: '#22c55e'
+                            }
+                        }]
+                    });
+                }
+
+                // 繪製法人圖表
+                if (data.charts?.chips && data.charts.chips.length > 0) {
+                    const chips = data.charts.chips;
+                    initChart('chips-chart-container', {
+                        tooltip: { trigger: 'axis' },
+                        legend: { data: ['外資', '投信', '自營商'], textStyle: { color: '#888' }, bottom: 0, itemWidth: 12, itemHeight: 8 },
+                        grid: { left: '10%', right: '5%', top: '10%', bottom: '25%' },
+                        xAxis: {
+                            data: chips.map(d => d.date),
+                            axisLabel: { color: '#666', fontSize: 9, rotate: 45 }
+                        },
+                        yAxis: { splitLine: { lineStyle: { color: '#222' } }, axisLabel: { color: '#888' } },
+                        series: [
+                            { name: '外資', type: 'bar', stack: 'total', data: chips.map(d => d.foreign), itemStyle: { color: '#8b5cf6' } },
+                            { name: '投信', type: 'bar', stack: 'total', data: chips.map(d => d.it), itemStyle: { color: '#ef4444' } },
+                            { name: '自營商', type: 'bar', stack: 'total', data: chips.map(d => d.dealer), itemStyle: { color: '#22c55e' } }
+                        ]
+                    });
+                }
+
+                // 繪製單項買賣圖表的通用函數
+                function drawBarChart(containerId, chartData, color) {
+                    if (!chartData || chartData.length === 0) return;
+                    initChart(containerId, {
+                        tooltip: { 
+                            trigger: 'axis',
+                            formatter: params => {
+                                const d = params[0];
+                                const val = d.value;
+                                const color = val >= 0 ? '#ef4444' : '#22c55e';
+                                const label = val >= 0 ? '買超' : '賣超';
+                                return `${d.axisValue}<br/><span style="color:${color}">${label}: ${Math.abs(val).toFixed(0)} 張</span>`;
+                            }
+                        },
+                        grid: { left: '12%', right: '5%', top: '8%', bottom: '20%' },
+                        xAxis: {
+                            data: chartData.map(d => d.date),
+                            axisLabel: { show: false },
+                            axisLine: { lineStyle: { color: '#333' } }
+                        },
+                        yAxis: { 
+                            splitLine: { lineStyle: { color: '#222' } }, 
+                            axisLabel: { color: '#666', fontSize: 9 },
+                            axisLine: { lineStyle: { color: '#333' } }
+                        },
+                        series: [{
+                            type: 'bar',
+                            data: chartData.map(d => ({
+                                value: d.value,
+                                itemStyle: { color: d.value >= 0 ? '#ef4444' : '#22c55e' }
+                            }))
+                        }]
+                    });
+                }
+
+                // 外資買賣
+                drawBarChart('foreign-chart-container', data.charts?.foreign, '#3b82f6');
+                
+                // 投信買賣
+                drawBarChart('it-chart-container', data.charts?.it, '#8b5cf6');
+                
+                // 融資買賣
+                drawBarChart('margin-trade-chart-container', data.charts?.margin_trade, '#f97316');
+                
+                // 融券買賣
+                drawBarChart('short-sell-chart-container', data.charts?.short_sell, '#06b6d4');
+
+                // 繪製融資融券圖表
+                if (data.charts?.margin && data.charts.margin.length > 0) {
+                    const margin = data.charts.margin;
+                    initChart('margin-chart-container', {
+                        tooltip: { trigger: 'axis' },
+                        legend: { data: ['融資餘額', '融券餘額'], textStyle: { color: '#888' }, bottom: 0, itemWidth: 12, itemHeight: 8 },
+                        grid: { left: '10%', right: '5%', top: '10%', bottom: '25%' },
+                        xAxis: {
+                            data: margin.map(d => d.date),
+                            axisLabel: { color: '#666', fontSize: 9, rotate: 45 }
+                        },
+                        yAxis: { splitLine: { lineStyle: { color: '#222' } }, axisLabel: { color: '#888' } },
+                        series: [
+                            { name: '融資餘額', type: 'line', data: margin.map(d => d.margin_balance), itemStyle: { color: '#3b82f6' }, showSymbol: false, smooth: true },
+                            { name: '融券餘額', type: 'line', data: margin.map(d => d.short_balance), itemStyle: { color: '#eab308' }, showSymbol: false, smooth: true }
+                        ]
+                    });
+                }
+
+                // 繪製營收圖表
+                if (data.charts?.revenue && data.charts.revenue.length > 0) {
+                    const rev = data.charts.revenue;
+                    initChart('revenue-chart-container', {
+                        tooltip: { trigger: 'axis' },
+                        legend: { data: ['營收(億)', '年增率%'], textStyle: { color: '#888' }, bottom: 0, itemWidth: 12, itemHeight: 8 },
+                        grid: { left: '12%', right: '12%', top: '10%', bottom: '25%' },
+                        xAxis: {
+                            data: rev.map(d => d.date),
+                            axisLabel: { color: '#666', fontSize: 9, rotate: 45 }
+                        },
+                        yAxis: [
+                            { type: 'value', name: '億', splitLine: { lineStyle: { color: '#222' } }, axisLabel: { color: '#888' } },
+                            { type: 'value', name: '%', splitLine: { show: false }, axisLabel: { color: '#888' } }
+                        ],
+                        series: [
+                            { name: '營收(億)', type: 'bar', data: rev.map(d => d.value), itemStyle: { color: '#a855f7' } },
+                            { name: '年增率%', type: 'line', yAxisIndex: 1, data: rev.map(d => d.yoy), itemStyle: { color: '#fb923c' }, showSymbol: false, smooth: true }
+                        ]
+                    });
+                }
+
+            } catch (err) {
+                console.error(err);
+                document.getElementById('modal-stock-name').innerText = "讀取失敗";
+            }
+        }
+
+        // 3. 載入關注清單
+        async function loadWatchlistPage() {
+            const container = document.getElementById('stock-list-container');
+            container.innerHTML = '<div class="text-center text-gray-400 p-5">載入關注清單...</div>';
+
+            try {
+                const response = await fetch('/api/watchlist');
+                const stocks = await response.json();
+
+                if (!stocks || stocks.length === 0) {
+                    container.innerHTML = '<div class="text-center text-gray-400 p-10">尚無關注股票<br><span class="text-sm">點擊股票卡片的 ❤️ 加入關注</span></div>';
+                    return;
+                }
+
+                container.innerHTML = '';
+                stocks.forEach(stock => {
+                    const isPositive = stock.change_pct >= 0;
+                    const card = `
+                        <div class="stock-card group relative flex items-center justify-between rounded-xl bg-white dark:bg-card-dark p-3 shadow-sm border border-gray-100 dark:border-white/5 transition-all duration-300 cursor-pointer" 
+                             onclick="showAnalysis('${stock.stock_id}')">
+                            <div class="flex items-center gap-3">
+                                <div class="h-9 w-9 rounded-full bg-gray-100 dark:bg-surface-dark flex items-center justify-center overflow-hidden shrink-0">
+                                    <span class="material-symbols-outlined text-primary" style="font-variation-settings: 'FILL' 1;">favorite</span>
+                                </div>
+                                <div class="flex flex-col flex-grow">
+                                    <div class="flex items-center gap-1">
+                                        <span class="text-xl font-extrabold text-gray-900 dark:text-white leading-none">${stock.stock_id}</span>
+                                        <span class="text-lg font-bold text-gray-500 dark:text-gray-400">${stock.name || ''}</span>
+                                    </div>
+                                    <span class="text-xs font-medium text-gray-400 dark:text-gray-500 mt-0.5">關注清單</span>
+                                </div>
+                            </div>
+                            <div class="flex flex-col items-end shrink-0 ml-4">
+                                <span class="text-base font-bold tracking-tight text-gray-900 dark:text-white">$${stock.price || '--'}</span>
+                                <div class="flex items-center gap-1 rounded-full ${isPositive ? 'bg-positive/10 text-positive' : 'bg-negative/10 text-negative'} px-2 py-0.5 mt-0.5">
+                                    <span class="material-symbols-outlined text-sm font-bold">${isPositive ? 'trending_up' : 'trending_down'}</span>
+                                    <span class="text-sm font-bold">${isPositive ? '+' : ''}${stock.change_pct || 0}%</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    container.innerHTML += card;
+                });
+
+            } catch (error) {
+                console.error('Error loading watchlist:', error);
+                container.innerHTML = '<div class="text-negative text-center p-5">載入失敗</div>';
+            }
+        }
+
+        // 4. 初始化圖表
+        function initChart(domId, option) {
+            const dom = document.getElementById(domId);
+            if (!dom) return;
+
+            if (charts[domId]) {
+                charts[domId].dispose();
+            }
+
+            const chart = echarts.init(dom);
+            const baseOption = {
+                backgroundColor: 'transparent',
+                textStyle: { fontFamily: 'Manrope, sans-serif' },
+                ...option
+            };
+            chart.setOption(baseOption);
+            charts[domId] = chart;
+
+            window.addEventListener('resize', () => chart.resize());
+        }
+
+        // 5. 關閉 Modal
+        document.getElementById('modal-close-btn').onclick = () => {
+            document.getElementById('analysis-modal').style.display = 'none';
+        };
+
+        document.getElementById('analysis-modal').onclick = (e) => {
+            if (e.target.id === 'analysis-modal') {
+                document.getElementById('analysis-modal').style.display = 'none';
+            }
+        };
+
+        // 6. 關注按鈕
+        document.getElementById('modal-heart-btn').onclick = async () => {
+            if (!currentStockId) return;
+
+            try {
+                const btn = document.getElementById('modal-heart-btn');
+                const icon = btn.querySelector('.material-symbols-outlined');
+                const isFilled = icon.style.fontVariationSettings?.includes('1');
+
+                if (isFilled) {
+                    await fetch(`/api/watchlist/${currentStockId}`, { method: 'DELETE' });
+                    icon.style.fontVariationSettings = "'FILL' 0";
+                    btn.classList.remove('text-red-500');
+                    btn.classList.add('text-gray-400');
+                } else {
+                    await fetch(`/api/watchlist/${currentStockId}`, { method: 'POST' });
+                    icon.style.fontVariationSettings = "'FILL' 1";
+                    btn.classList.remove('text-gray-400');
+                    btn.classList.add('text-red-500');
+                }
+            } catch (err) {
+                console.error('Toggle watchlist error:', err);
+            }
+        };
+
+        // 初始載入
+        fetchStrategy('rick');
+    </script>
+</body>
+</html>
